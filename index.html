@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Blackhole Astro — Renderizado Demo (fixed)</title>
+    <!-- En producción: usa el CSS generado por Tailwind (JIT + purge) y sirve archivo estático -->
+    <!-- DEV fallback: Tailwind CDN. En prod usa CSS compilado --><script src="https://cdn.tailwindcss.com"></script>
+    <style>
+      :root{
+        --bg:#242526; --text:#ffffff; --panel:#2f3031; --border:#3a3b3c; --muted:#9ca3af; --accent:#2563eb;
+        --bg-dark:#242526; --text-dark:#ffffff; --panel-dark:#2f3031; --border-dark:#3a3b3c; --muted-dark:#9ca3af; --accent-dark:#2563eb;
+      }
+      body[data-theme="light"]{ --bg:#f7f7f8; --text:#0f1115; --panel:#ffffff; --border:#e5e7eb; --muted:#6b7280; --accent:#2563eb; }
+      body{ background:var(--bg); color:var(--text); }
+
+      .panel-override{ background-color:var(--bg) !important; }
+      .border-override{ border-color:var(--border) !important; }
+      .muted-override{ color:var(--muted) !important; }
+      .link-accent{ color:var(--accent); }
+      .hover-text{ color: var(--text) !important; }
+      .border-custom{ border-color: var(--border) !important; }
+      .hover-panel:hover{ background-color: var(--panel) !important; }
+      .accent-text{ color: var(--accent) !important; }
+
+      #siteHeader{ background-color: color-mix(in srgb, var(--bg) 92%, transparent); }
+
+      .nav-link{ position:relative; transition: color .2s ease; }
+      .nav-link:hover{ color: var(--accent) !important; }
+      .nav-link.active{ color: var(--accent) !important; }
+      .nav-link.active::after{ content:""; position:absolute; left:0; right:0; bottom:-6px; height:2px; background: var(--accent); opacity:.9; }
+
+      /* Cards / hovers (dark & light via tokens) */
+      .blog-card, .project-card, .service-row{
+        transition: background-color .25s ease, border-color .25s ease, transform .25s ease, box-shadow .25s ease;
+      }
+      .blog-card:hover, .project-card:hover, .service-row:hover{
+        transform: translateY(-1px);
+        background-color: color-mix(in srgb, var(--panel) 85%, transparent);
+        border-color: color-mix(in srgb, var(--border) 40%, var(--text) 20%);
+        box-shadow: 0 10px 24px rgba(0,0,0,.15);
+      }
+      .project-card .media img{ transition: transform .3s ease; }
+      .project-card:hover .media img{ transform: scale(1.05); }
+      /* blog card media hover */
+      .blog-card .media img{ transition: transform .3s ease; }
+      .blog-card:hover .media img{ transform: scale(1.03); }
+      /* Focus visible for accesibilidad */
+      .blog-card:focus-visible, .project-card:focus-visible, .service-row:focus-visible{
+        outline:2px solid var(--accent); outline-offset:2px;
+      }
+
+      /* Services accordion */
+      #services .service-item .header{ width:100%; display:flex; align-items:center; justify-content:space-between; gap:.75rem; text-align:left; }
+      #services .service-item .chev{ transition: transform .25s ease; }
+      #services .service-item.open .chev{ transform: rotate(180deg); }
+      #services .service-item .content{ max-height:0; overflow:hidden; opacity:0; transition:max-height .3s cubic-bezier(.2,.7,.2,1), opacity .2s ease; will-change:max-height,opacity; }
+      #services .service-item.open .content{ opacity:1; }
+      
+
+      /* Mobile dropdown (accordion style) */
+      /* Mobile menu overlay (cubre toda la pantalla) */
+      #mobileNav { opacity:0; pointer-events:none; transform: translateY(-8px); transition: opacity .22s ease, transform .22s ease; touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+      /* estado visible del overlay */
+      #mobileNav.show { opacity:1; pointer-events:auto; transform: translateY(0); }
+
+      .theme-icon{ display:inline-block; transition: transform .25s ease, opacity .2s ease; will-change: transform; }
+      body[data-theme='light'] .theme-icon{ transform: rotate(0deg); }
+      body[data-theme='dark'] .theme-icon{ transform: rotate(180deg); }
+      @media (prefers-reduced-motion: reduce){ .theme-icon{ transition:none; } }
+
+      /* Blog article typography & layout */
+      .blog-content{ font-size:1.0625rem; line-height:1.8; color:var(--text); }
+      .blog-content p{ margin-top:1rem; }
+      .blog-content ul, .blog-content ol{ margin-top:1rem; padding-left:1.25rem; }
+      .blog-content ul{ list-style:disc; }
+      .blog-content ol{ list-style:decimal; }
+      .blog-content h2{ margin-top:2rem; margin-bottom:.25rem; font-weight:800; font-size:clamp(1.5rem,2.2vw+1rem,2rem); }
+      .blog-content h3{ margin-top:1.5rem; margin-bottom:.25rem; font-weight:700; font-size:clamp(1.25rem,1.2vw+1rem,1.5rem); }
+      .blog-content blockquote{ margin:1.25rem 0; padding-left:1rem; border-left:3px solid var(--border); color:var(--muted); font-style:italic; }
+      .blog-meta .label{ text-transform:uppercase; letter-spacing:.08em; font-size:.72rem; opacity:.7; }
+      .chip{ display:inline-block; padding:.25rem .5rem; border:1px solid var(--border); border-radius:.5rem; font-size:.75rem; }
+    </style>
+  </head>
+  <body class="min-h-screen flex flex-col" data-theme="dark">
+    <!-- Header -->
+    <header id="siteHeader" class="fixed top-0 left-0 right-0 z-50 backdrop-blur border-b border-override bg-[var(--bg)]">
+      <div class="px-6 md:px-8 h-16 md:h-20 flex items-center justify-between">
+        <a href="#" class="font-bold tracking-tight text-lg md:text-xl">Blackhole</a>
+        <nav class="hidden md:flex gap-8 text-sm">
+          <a href="#" class="nav-link hover:opacity-80">Home</a>
+          <a href="#projects" class="nav-link hover:opacity-80">Projects</a>
+          <a href="#blog" class="nav-link hover:opacity-80">Blog</a>
+          <a href="#contact" class="nav-link hover:opacity-80">Contact</a>
+        </nav>
+        <div class="flex items-center gap-2">
+          <button id="themeToggle" aria-label="Cambiar tema" class="hidden md:inline-flex items-center justify-center w-10 h-10 rounded-lg border border-custom"><span id="themeIcon" class="theme-icon">☀</span></button>
+          <button id="menuBtn" aria-label="Abrir menú" aria-controls="mobileNav" aria-expanded="false" class="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg border border-custom"><span id="menuIcon">☰</span></button>
+        </div>
+      </div>
+      </header>
+
+    <!-- Mobile menu (overlay full screen) -->
+    <div id="mobileNav" role="dialog" aria-modal="true" aria-hidden="true" tabindex="-1" class="fixed inset-0 z-[70] hidden md:hidden bg-[var(--bg)] overflow-y-auto">
+      <div class="h-full flex flex-col">
+        <div class="flex items-center justify-between px-6 py-4 border-b border-override">
+          <span class="font-semibold">Menú</span>
+          <button id="closeMenu" class="inline-flex w-10 h-10 items-center justify-center rounded-lg border border-custom" aria-label="Cerrar menú">✕</button>
+        </div>
+        <nav class="menu-items flex-1 px-6 py-8 grid content-start gap-6 text-2xl">
+          <a href="#" class="nav-link">Home</a>
+          <a href="#projects" class="nav-link">Projects</a>
+          <a href="#blog" class="nav-link">Blog</a>
+          <a href="#contact" class="nav-link">Contact</a>
+          <button id="themeToggleMobile" class="mt-auto inline-flex items-center justify-center rounded-lg border border-custom px-4 py-2 text-base">
+            <span id="themeIconMobile" class="theme-icon">☀</span>
+            <span class="ml-2">Cambiar tema</span>
+          </button>
+        </nav>
+      </div>
+    </div>
+
+
+    <!-- Hero -->
+    <main id="home" class="flex-1 pt-20 md:pt-24">
+      <section class="min-h-[50vh] flex items-center justify-center text-center px-8">
+        <div>
+          <h1 class="text-4xl md:text-6xl font-extrabold mb-6">Minimal Portfolio</h1>
+          <p class="text-[var(--muted)] text-lg md:text-xl max-w-xl mx-auto mb-8">Un tema minimalista construido con Astro + Tailwind. Rápido, oscuro y elegante.</p>
+          <a href="#blog" class="inline-block border px-6 py-3 rounded-xl hover:bg-white hover:text-black transition">Ver blog</a>
+        </div>
+      </section>
+
+      <!-- Profile Section -->
+      <section id="sobre-mi" class="px-8 py-16 border-t border-override">
+        <h2 class="text-center text-3xl md:text-6xl font-extrabold tracking-tight mb-10">Sobre mí</h2>
+        <div class="max-w-6xl mx-auto">
+          <div class="rounded-3xl border border-override bg-[var(--bg)] p-6 md:p-10">
+            <div class="grid gap-8 md:grid-cols-[320px,1fr] items-center">
+              <div class="relative">
+                <img src="https://picsum.photos/640/800" alt="Foto de perfil" class="w-full h-full object-cover rounded-2xl shadow-2xl" />
+              </div>
+              <div>
+                <p class="text-[var(--muted)] text-sm mb-2">Rafael   o</p>
+                <h3 class="text-2xl md:text-4xl font-bold tracking-tight">• UX/UI • Producto</h3>
+                <p class="mt-4 text-[var(--muted)] max-w-2xl">Construyo experiencias digitales minimalistas y de alto rendimiento. Me enfoco en flujos claros, medición y ciclos rápidos de iteración para entregar valor real. Comparto aprendizajes en mi blog y casos en el portafolio.</p>
+                <div class="mt-6 flex gap-3">
+                  <a href="#projects" class="inline-flex items-center justify-center rounded-full border border-gray-700 px-4 py-2 text-sm hover:bg-white hover:text-black transition">Ver proyectos</a>
+                  <a href="#blog" class="inline-flex items-center justify-center rounded-full border border-gray-700 px-4 py-2 text-sm hover:bg-white hover:text-black transition">Leer blog</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      
+      <!-- Featured Work -->
+      <section id="projects" class="px-6 md:px-8 py-16 border-t border-override">
+        <div class="max-w-7xl mx-auto grid md:grid-cols-[240px,1fr] gap-8 items-start">
+          <div>
+            <h2 class="text-[36px] md:text-[56px] font-extrabold lowercase tracking-tight text-[var(--text)]">featured<br/>work</h2>
+            <a href="#" class="mt-3 inline-block text-xs uppercase tracking-wide text-[var(--muted)] hover:text-[var(--text)]">view all</a>
+          </div>
+          <div class="grid md:grid-cols-3 gap-6">
+            <a href="#" class="group block project-card rounded-2xl border border-override p-5">
+              <div class="media aspect-[4/5] overflow-hidden rounded-xl bg-[var(--panel)]">
+                <img src="https://picsum.photos/500/600?grayscale" alt="Proyecto 01" class="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+              </div>
+              <p class="mt-2 text-sm text-[var(--muted)]">(01) Sinequan1</p>
+              <p class="text-xs text-[var(--muted)]">Website</p>
+            </a>
+            <a href="#" class="group block project-card rounded-2xl border border-override p-5">
+              <div class="media aspect-[4/5] overflow-hidden rounded-xl bg-[var(--panel)]">
+                <img src="https://picsum.photos/500/600?random=2" alt="Proyecto 02" class="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+              </div>
+              <p class="mt-2 text-sm text-[var(--muted)]">(02) Granular</p>
+              <p class="text-xs text-[var(--muted)]">Branding</p>
+            </a>
+            <a href="#" class="group block project-card rounded-2xl border border-override p-5">
+              <div class="media aspect-[4/5] overflow-hidden rounded-xl bg-[var(--panel)]">
+                <img src="https://picsum.photos/500/600?random=3" alt="Proyecto 03" class="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+              </div>
+              <p class="mt-2 text-sm text-[var(--muted)]">(03) Sekkaa</p>
+              <p class="text-xs text-[var(--muted)]">Website</p>
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Services -->
+      <section id="services" class="px-6 md:px-8 py-16 border-t border-override">
+        <div class="max-w-7xl mx-auto grid md:grid-cols-[240px,1fr] gap-8 items-start">
+          <div>
+            <h2 class="text-[36px] md:text-[56px] font-extrabold lowercase tracking-tight text-[var(--text)]">services</h2>
+          </div>
+          <div class="grid gap-4">
+            <!-- Item 1 -->
+            <div class="service-item service-row rounded-2xl border border-override p-4 md:p-6">
+              <button type="button" class="header w-full font-semibold">
+                <span><span class="opacity-70">(01)</span> Brand Identity</span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="content mt-3 text-[var(--muted)]" id="svc-01">
+                <p>We create cohesive visual identities that define your brand’s essence, ensuring a lasting impression across all touchpoints.</p>
+              </div>
+            </div>
+            <!-- Item 2 -->
+            <div class="service-item service-row rounded-2xl border border-override p-4 md:p-6">
+              <button type="button" class="header w-full font-semibold">
+                <span><span class="opacity-70">(02)</span> Web &amp; Digital Design</span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="content mt-3 text-[var(--muted)]" id="svc-02">
+                <p>From websites to digital experiences, our designs prioritize clarity, usability, and aesthetics to engage and convert audiences.</p>
+              </div>
+            </div>
+            <!-- Item 3 -->
+            <div class="service-item service-row rounded-2xl border border-override p-4 md:p-6">
+              <button type="button" class="header w-full font-semibold">
+                <span><span class="opacity-70">(03)</span> Art Direction</span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="content mt-3 text-[var(--muted)]" id="svc-03">
+                <p>Through thoughtful composition, typography, and imagery, we shape the visual language that makes your brand stand out.</p>
+              </div>
+            </div>
+            <!-- Item 4 -->
+            <div class="service-item service-row rounded-2xl border border-override p-4 md:p-6">
+              <button type="button" class="header w-full font-semibold">
+                <span><span class="opacity-70">(04)</span> Packaging &amp; Print</span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="content mt-3 text-[var(--muted)]" id="svc-04">
+                <p>We design tactile experiences that bring brands to life, from packaging to editorial layouts, balancing form and function.</p>
+              </div>
+            </div>
+            <!-- Item 5 -->
+            <div class="service-item service-row rounded-2xl border border-override p-4 md:p-6">
+              <button type="button" class="header w-full font-semibold">
+                <span><span class="opacity-70">(05)</span> Creative Strategy</span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="content mt-3 text-[var(--muted)]" id="svc-05">
+                <p>Beyond visuals, we help define your brand’s voice and messaging, aligning every detail with your core identity and goals.</p>
+              </div>
+            </div>
+            <!-- Item 6 -->
+            <div class="service-item service-row rounded-2xl border border-override p-4 md:p-6">
+              <button type="button" class="header w-full font-semibold">
+                <span><span class="opacity-70">(06)</span> Consultation &amp; Workshops</span>
+                <span class="chev">▾</span>
+              </button>
+              <div class="content mt-3 text-[var(--muted)]" id="svc-06">
+                <p>We offer tailored guidance and workshops to refine your brand’s direction, ensuring clarity and impact at every stage.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Blog drick -->
+      <section id="blog" class="px-8 py-12 border-t border-override">
+        <div class="max-w-5xl mx-auto">
+          <div class="mb-8 flex items-end justify-between">
+            <h2 class="text-2xl md:text-3xl font-bold tracking-tight">Notas recientes</h2>
+            <a href="#" class="text-sm text-[var(--muted)] hover:text-[var(--text)]">Ver todas →</a>
+          </div>
+          <div class="grid md:grid-cols-3 gap-6">
+            <a href="#blog-post" class="block group rounded-2xl border border-override p-5 blog-card transition">
+              <div class="media aspect-[16/9] overflow-hidden rounded-xl bg-[var(--panel)] mb-4">
+                <img src="https://picsum.photos/600/340?random=11" alt="Imagen de Mi primer post" class="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+              </div>
+              <p class="text-xs text-[var(--muted)]">01 Sep 2025</p>
+              <h3 class="mt-2 text-lg font-semibold group-hover:opacity-90">Mi primer post</h3>
+              <p class="mt-2 text-[var(--muted)]">Reflexiones sobre UX, QA y Producto en proyectos reales.</p>
+              <span class="mt-3 inline-block text-sm text-[var(--muted)]">Leer →</span>
+            </a>
+            <a href="#blog-post" class="block group rounded-2xl border border-override p-5 blog-card transition">
+              <div class="media aspect-[16/9] overflow-hidden rounded-xl bg-[var(--panel)] mb-4">
+                <img src="https://picsum.photos/600/340?random=12" alt="Imagen de Performance web minimal" class="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+              </div>
+              <p class="text-xs text-[var(--muted)]">20 Ago 2025</p>
+              <h3 class="mt-2 text-lg font-semibold group-hover:opacity-90">Performance web minimal</h3>
+              <p class="mt-2 text-[var(--muted)]">Buenas prácticas para sitios rápidos con Astro + Tailwind.</p>
+              <span class="mt-3 inline-block text-sm text-[var(--muted)]">Leer →</span>
+            </a>
+            <a href="#blog-post" class="block group rounded-2xl border border-override p-5 blog-card transition">
+              <div class="media aspect-[16/9] overflow-hidden rounded-xl bg-[var(--panel)] mb-4">
+                <img src="https://picsum.photos/600/340?random=13" alt="Imagen de Diseño enfocado a datos" class="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+              </div>
+              <p class="text-xs text-[var(--muted)]">05 Ago 2025</p>
+              <h3 class="mt-2 text-lg font-semibold group-hover:opacity-90">Diseño enfocado a datos</h3>
+              <p class="mt-2 text-[var(--muted)]">Cómo tomar decisiones de UI desde métricas y experimentos.</p>
+              <span class="mt-3 inline-block text-sm text-[var(--muted)]">Leer →</span>
+            </a>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <script>
+      document.addEventListener('DOMContentLoaded', () => {
+        const btn = document.getElementById('menuBtn');
+        const dock = document.getElementById('mobileNav');
+        const icon = document.getElementById('menuIcon');
+
+        // Sincroniza tema e íconos al cargar (respeta localStorage si existe)
+        (function syncThemeOnLoad(){
+          const saved = localStorage.getItem('theme');
+          if (saved) document.body.setAttribute('data-theme', saved);
+          const isLight = document.body.getAttribute('data-theme') === 'light';
+          const hIcon = document.getElementById('themeIcon');
+          const mIcon = document.getElementById('themeIconMobile');
+          if (hIcon) hIcon.textContent = isLight ? '☾' : '☀';
+          if (mIcon) mIcon.textContent = isLight ? '☾' : '☀';
+        })();
+
+        const openMenu = () => {
+          dock.classList.remove('hidden');
+          requestAnimationFrame(()=> dock.classList.add('show'));
+          btn.setAttribute('aria-expanded','true');
+          dock.setAttribute('aria-hidden','false');
+          icon.textContent = '✕';
+          document.body.classList.add('overflow-hidden');
+        };
+        const closeMenu = () => {
+          dock.classList.remove('show');
+          setTimeout(()=> dock.classList.add('hidden'), 220);
+          btn.setAttribute('aria-expanded','false');
+          dock.setAttribute('aria-hidden','true');
+          icon.textContent = '☰';
+          document.body.classList.remove('overflow-hidden');
+        };
+        btn.addEventListener('click', () => {
+          if (dock.classList.contains('show')) closeMenu(); else openMenu();
+        });
+        document.getElementById('closeMenu')?.addEventListener('click', closeMenu);
+        dock.addEventListener('click', (e) => { if (e.target.closest('a')) closeMenu(); });
+        document.addEventListener('keydown', (e)=>{ if(e.key==='Escape' && dock.classList.contains('show')) closeMenu(); });
+
+        const toggleTheme = () => {
+          const now = document.body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+          document.body.setAttribute('data-theme', now);
+          localStorage.setItem('theme', now);
+          document.getElementById('themeIcon').textContent = now==='light'?'☾':'☀';
+          document.getElementById('themeIconMobile').textContent = now==='light'?'☾':'☀';
+        };
+        document.getElementById('themeToggle')?.addEventListener('click', toggleTheme);
+        document.getElementById('themeToggleMobile')?.addEventListener('click', toggleTheme);
+
+        // === Active state por sección en viewport ===
+        const navLinks = document.querySelectorAll('a.nav-link');
+        const setActive = (hash) => {
+          navLinks.forEach(l => {
+            const href = l.getAttribute('href') || '';
+            l.classList.toggle('active', href === hash);
+          });
+        };
+        const sectionIds = ['home','projects','blog','contact'];
+        const visibility = {};
+        const observer = new IntersectionObserver((entries)=>{
+          entries.forEach(e => {
+            const key = e.target.id === 'home' ? '#' : `#${e.target.id}`;
+            visibility[key] = e.isIntersecting ? e.intersectionRatio : 0;
+          });
+          let current = '#'; let max = -1;
+          ['#', '#projects', '#blog', '#contact'].forEach(h => { const v = visibility[h] || 0; if (v > max) { max = v; current = h; }});
+          // Si estamos en el artículo, mantener Blog activo
+          if (!document.querySelector('main').classList.contains('hidden')) setActive(current);
+        }, { rootMargin: '-45% 0px -45% 0px', threshold: [0, 0.25, 0.5, 0.75, 1] });
+        sectionIds.forEach(id => { const el = document.getElementById(id); if (el) observer.observe(el); });
+
+        // === Services accordion (click only) ===
+        document.querySelectorAll('#services .service-item').forEach((item, idx) => {
+          const btn = item.querySelector('.header');
+          const panel = item.querySelector('.content');
+          if (!btn || !panel) return;
+          const id = panel.id || `svc-${String(idx+1).padStart(2,'0')}`;
+          panel.id = id;
+          btn.setAttribute('aria-controls', id);
+          btn.setAttribute('aria-expanded', 'false');
+
+          // estado inicial colapsado
+          panel.style.maxHeight = '0px';
+          panel.style.opacity = '0';
+
+          btn.addEventListener('click', () => {
+            const willOpen = !item.classList.contains('open');
+            item.classList.toggle('open', willOpen);
+            btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+            if (willOpen) {
+              panel.style.maxHeight = panel.scrollHeight + 'px';
+              panel.style.opacity = '1';
+            } else {
+              panel.style.maxHeight = '0px';
+              panel.style.opacity = '0';
+            }
+          }, { passive: true });
+        });
+
+        // === Router simple para blog index vs post ===
+        const mainEl = document.querySelector('main');
+        const blogPostEl = document.getElementById('blog-post');
+        function route(){
+          const h = location.hash;
+          if (h === '#blog-post' || h.startsWith('#blog-post')) {
+            mainEl.classList.add('hidden');
+            blogPostEl.classList.remove('hidden');
+            setActive('#blog');
+            window.scrollTo({top:0, behavior:'auto'});
+          } else {
+            blogPostEl.classList.add('hidden');
+            mainEl.classList.remove('hidden');
+          }
+        }
+        window.addEventListener('hashchange', route);
+        route();
+      });
+    </script>
+
+    <!-- Blog Post Page -->
+    <article id="blog-post" class="hidden px-6 md:px-8 py-10">
+      <div class="mx-auto max-w-6xl">
+        <a href="#blog" class="text-sm text-[var(--muted)] hover:text-[var(--text)]">← Blog</a>
+        <header class="mt-3">
+          <h1 class="text-4xl md:text-5xl font-extrabold tracking-tight">Mi primer post</h1>
+          <p class="mt-2 text-[var(--muted)]">Publicado el 1 de septiembre de 2025 · 5 min</p>
+        </header>
+        <!-- Hero image -->
+        <figure class="mt-6 md:mt-8 rounded-2xl overflow-hidden border border-override bg-[var(--panel)]">
+          <img src="https://picsum.photos/1200/600?random=21" alt="Imagen de portada del post" class="w-full h-auto object-cover" />
+        </figure>
+
+        <div class="mt-10 grid gap-10 lg:grid-cols-[260px,1fr] lg:gap-12">
+          <!-- Meta sidebar -->
+          <aside class="blog-meta text-sm text-[var(--muted)] space-y-6 lg:sticky lg:top-24">
+            <div>
+              <div class="label font-semibold">Date</div>
+              <div>01 Sep 2025</div>
+            </div>
+            <div>
+              <div class="label font-semibold">Author</div>
+              <div>Ricardo Romero</div>
+            </div>
+            <div>
+              <div class="label font-semibold">Tags</div>
+              <div class="mt-2 flex flex-wrap gap-2">
+                <span class="chip">UX</span>
+                <span class="chip">QA</span>
+                <span class="chip">Producto</span>
+              </div>
+            </div>
+          </aside>
+
+          <!-- Main content -->
+          <div class="blog-content max-w-3xl">
+            <p>Este es un ejemplo de página de blog. Acá podés escribir sobre tus proyectos, aprendizajes y procesos. El objetivo del tema es que el texto sea cómodo de leer, con buen contraste y ritmo.</p>
+            <h2>Sección con subtítulo</h2>
+            <p>Usá párrafos cortos, subtítulos claros y listas cuando haga falta. Algunos tips:</p>
+            <ul>
+              <li>Arrancá con el problema o la idea principal.</li>
+              <li>Mostrá decisiones de diseño y resultados.</li>
+              <li>Cerrá con próximos pasos o recursos.</li>
+            </ul>
+            <blockquote>
+              “Menos, pero mejor.” — Dieter Rams
+            </blockquote>
+            <p>Para cerrar, recordá que la velocidad percibida es tan importante como la real: simplificá el DOM, evitá recursos innecesarios, medí (LCP, CLS, INP) y optimizá las rutas críticas.</p>
+            <h3>Recursos recomendados</h3>
+            <ul>
+              <li>Astro Docs — performance por defecto.</li>
+              <li>Tailwind — utilidades para escalar estilos sin sobrecargar CSS.</li>
+              <li>Medición — Lighthouse/Pagespeed y RUM para validar en producción.</li>
+            </ul>
+
+            <hr class="my-10 border border-override"/>
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 text-sm text-[var(--muted)]">
+              <a href="#blog" class="hover:opacity-100 opacity-80">← Volver al blog</a>
+              <a href="#blog" class="hover:opacity-100 opacity-80">Ver más notas →</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <!-- Contact Section -->
+    <section id="contact" class="px-8 py-16 border-t border-override">
+      <div class="max-w-4xl mx-auto">
+        <h2 class="text-2xl md:text-3xl font-bold tracking-tight">Contacto</h2>
+        <p class="mt-2 muted-override">¿Tenés un proyecto o querés charlar? Tocá el botón para enviarme un correo.</p>
+        <a id="emailBtn"
+           data-email="tu-correo@dominio.com"
+           data-subject="Contacto desde el portafolio"
+           data-body="Hola, me interesa tu trabajo. Te escribo desde tu sitio web."
+           class="cta-mail mt-6 block rounded-2xl border border-override bg-[var(--panel)] px-6 py-6 md:py-8">
+          <div class="flex items-center gap-4">
+            <div class="w-12 h-12 rounded-xl border border-override flex items-center justify-center shrink-0">✉️</div>
+            <div class="flex-1 min-w-0">
+              <div class="text-lg md:text-xl font-semibold">Enviar mail</div>
+              <div class="text-sm text-[var(--muted)] truncate"><span id="emailDisplay">tu-correo@dominio.com</span> — se abrirá tu cliente de correo</div>
+            </div>
+            <div class="hidden md:flex items-center justify-center w-10 h-10 rounded-lg border border-override shrink-0">→</div>
+          </div>
+        </a>
+        <p class="mt-2 text-xs text-[var(--muted)]">Cambiá el destinatario editando <code>data-email</code> en el botón.</p>
+      </div>
+    </section>
+
+    <footer class="border-t border-override">
+      <div class="px-8 py-10 max-w-6xl mx-auto text-sm muted-override flex flex-col md:flex-row gap-4 md:items-center md:justify-between">
+        <p>© 2025 Ricardo Romero — Portafolio</p>
+        <div class="flex gap-4">
+          <a class="hover:opacity-100 opacity-80" href="#blog">Blog</a>
+          <a class="hover:opacity-100 opacity-80" href="#projects">Proyectos</a>
+          <a class="hover:opacity-100 opacity-80" href="#contact">Contacto</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
